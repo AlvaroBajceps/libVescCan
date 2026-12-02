@@ -63,12 +63,14 @@ bool VESC_convertStatus11ToRaw(VESC_RawFrame* out, const VESC_Status_11* in);
 
 bool VESC_convertStatus12ToRaw(VESC_RawFrame* out, const VESC_Status_12* in);
 
-/* Device-specific bytes are copied without interpretation, including reserved
- * fields: SET_CONFIG and HEARTBEAT_STATUS use 2 bytes; STATUS_13 uses 8. */
+/* Copies both device-specific bytes without interpretation. */
 bool VESC_convertSetConfigToRaw(VESC_RawFrame* out, const VESC_SetConfig* in);
 
+/* State fields take values 0..15, including reserved values. */
 bool VESC_convertStatus13ToRaw(VESC_RawFrame* out, const VESC_Status_13* in);
 
+/* Flags take values 0..31 and resetReason 0..7, including reserved reset codes.
+ * Both status encoders leave out unchanged when rejecting input. */
 bool VESC_convertHeartbeatStatusToRaw(VESC_RawFrame* out, const VESC_Heartbeat_Status* in);
 
 

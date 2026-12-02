@@ -4,6 +4,8 @@
 #include <libVescCan/VESC_Mux_Consts.h>
 #include <libVescCan/VESC_Defines.h>
 #include <libVescCan/VESC_Consts.h>
+#include <libVescCan/VESC_Heartbeat_Consts.h>
+#include <libVescCan/VESC_HotSwap_Consts.h>
 #include <libVescCan/VESC_Status_10_Consts.h>
 #include <libVescCan/VESC_Status_11_Consts.h>
 #include <stdint.h>
@@ -229,18 +231,29 @@ typedef struct _VESC_Status_12
     float z;
 } VESC_Status_12;
 
-/* Generic eight-byte status. The publishing device defines the byte meanings. */
+/* HotSwap STATUS_13. The codec packs the four state fields into B6 and B7. */
 typedef struct _VESC_Status_13
 {
     VESC_Id_t vescID;
-    uint8_t data[VESC_CAN_STATUS_13_DLEN];
+    uint8_t hsStatus;             /* B0, VESC_HOTSWAP_STATUS_MASK_* flags. */
+    uint8_t efuseStatus;          /* B1, raw device value. */
+    uint8_t resistorTemperature;  /* B2, raw device value. */
+    uint8_t leftBatteryNumber;
+    uint8_t centerBatteryNumber;
+    uint8_t rightBatteryNumber;
+    uint8_t controllerState;      /* VESC_HotSwapControllerState code. */
+    uint8_t leftBatteryState;     /* VESC_HotSwapBatteryState code. */
+    uint8_t centerBatteryState;
+    uint8_t rightBatteryState;
 } VESC_Status_13;
 
-/* B0 is the common heartbeat header; B1 is device-specific. */
+/* The codec combines flags and resetReason in B0. */
 typedef struct _VESC_Heartbeat_Status
 {
     VESC_Id_t vescID;
-    uint8_t data[VESC_CAN_HEARTBEAT_STATUS_DLEN];
+    uint8_t flags; /* Any combination of VESC_HeartbeatFlags. */
+    VESC_HeartbeatResetReason resetReason;
+    uint8_t deviceStatus; /* Device-specific B1. */
 } VESC_Heartbeat_Status;
 
 /// <summary>

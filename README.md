@@ -306,7 +306,7 @@ There are 13 numbered status messages, plus MUX_STATUS and HEARTBEAT_STATUS:
 | VESC_COMMAND_STATUS_10 | 32 | MCU States | ROS (ros-core) |
 | VESC_COMMAND_STATUS_11 | 41 | Cubemars status | Cubemars |
 | VESC_COMMAND_STATUS_12 | 42 | Orientation quaternion (W, X, Y, Z) | IMU |
-| VESC_COMMAND_STATUS_13 | 43 | Eight device-specific status bytes | [HotSwap profile](#hotswap-status_13) |
+| VESC_COMMAND_STATUS_13 | 43 | HotSwap board and battery states, 8 bytes | [HotSwap profile](#hotswap-status_13) |
 | VESC_COMMAND_MUX_STATUS | 35 | Settings.State, Settings.Mode, VtxConfig.Power, VtxConfig.Band, VtxConfig.Channel, Camera Select, Temp VTX, Temp Board | Analog MUX |
 | VESC_COMMAND_HEARTBEAT_STATUS | 235 | Shared health/reset header and one device-specific byte | [Profiles](#vesc_command_heartbeat_status) |
 
@@ -556,7 +556,25 @@ Send only valid, fresh, in-range data. Fault flags and unavailable time do not i
 
 #### **VESC_COMMAND_STATUS_13**
 
-Device-specific status. Payload length: **8 bytes**.
+Payload length: **8 bytes**. `VESC_Status_13` exposes the HotSwap fields below. The codec packs and unpacks the four state fields. Each field is a `uint8_t` and accepts the corresponding controller or battery enum value. Reserved four-bit values round-trip unchanged.
+
+```c
+VESC_Status_13 status = {
+    .vescID = 0x92,
+    .hsStatus = VESC_HOTSWAP_STATUS_MASK_LEFT_HS | VESC_HOTSWAP_STATUS_MASK_AUTO,
+    .leftBatteryNumber = 1,
+    .centerBatteryNumber = VESC_HOTSWAP_BATTERY_NUMBER_UNAVAILABLE,
+    .rightBatteryNumber = VESC_HOTSWAP_BATTERY_NUMBER_UNAVAILABLE,
+    .controllerState = VESC_HOTSWAP_STATE_AUTO_RUNNING,
+    .leftBatteryState = VESC_HOTSWAP_BATTERY_STATE_CONNECTED,
+    .centerBatteryState = VESC_HOTSWAP_BATTERY_STATE_UNAVAILABLE,
+    .rightBatteryState = VESC_HOTSWAP_BATTERY_STATE_UNAVAILABLE
+};
+VESC_RawFrame frame;
+bool encoded = VESC_convertStatus13ToRaw(&frame, &status);
+```
+
+Code that used `VESC_Status_13.data` needs to use the named fields or work with `VESC_RawFrame.rawData` directly. Recompile callers with the updated library.
 
 ##### **HotSwap STATUS_13**
 
@@ -687,7 +705,8 @@ State bit-map:
 | 5 | WAITING_FOR_VOLTAGE |
 | 6 | CONNECTED |
 | 7 | FAULTED |
-| 8–15 | Reserved |
+| 8 | PERMANENT_FAILURE |
+| 9–15 | Reserved |
 
 States describe controller assessment; B0 reports HS outputs. ELIGIBLE means qualified, fresh and fault-free; current/voltage admission checks still apply.
 
@@ -742,6 +761,21 @@ Command **35 / 0x23**, DLC **7**. Its Settings and VTX Config bytes retain the A
 #### **VESC_COMMAND_HEARTBEAT_STATUS**
 
 Payload length: **2 bytes**. B0 contains common status; B1 is device-specific.
+
+`VESC_Heartbeat_Status` exposes the combined `flags` mask, a `VESC_HeartbeatResetReason` and the device-specific `uint8_t deviceStatus`. The codec combines the first two fields into B0. Reserved reset codes round-trip unchanged.
+
+```c
+VESC_Heartbeat_Status heartbeat = {
+    .vescID = 0x92,
+    .flags = VESC_HEARTBEAT_FLAG_OK | VESC_HEARTBEAT_FLAG_I2C_ERR,
+    .resetReason = VESC_HEARTBEAT_RESET_SOFTWARE,
+    .deviceStatus = VESC_HOTSWAP_STATUS_MASK_LEFT_HS
+};
+VESC_RawFrame frame;
+bool encoded = VESC_convertHeartbeatStatusToRaw(&frame, &heartbeat);
+```
+
+Code that used `VESC_Heartbeat_Status.data` needs to use the named fields or work with `VESC_RawFrame.rawData` directly. Recompile callers with the updated library.
 
 | B0 bits | Meaning |
 |---|---|

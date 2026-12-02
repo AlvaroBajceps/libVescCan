@@ -179,23 +179,14 @@ static void test_status9_rejection(void)
     }
 }
 
-/* Generic payloads are opaque; reserved values must survive unchanged. */
-#define DEFINE_GENERIC_TEST(name, type, encode, decode, command_id, length) \
+/* Exercise validation shared by CONFIG, STATUS_13, and HEARTBEAT_STATUS. */
+#define DEFINE_FRAME_REJECTION_TEST(name, type, encode, decode, command_id, length) \
 static void name(void) \
 { \
     const uint8_t payload[8] = {0xA5U, 0x5AU, 0xFFU, 0U, 15U, 0x80U, 0xE6U, 0xF8U}; \
-    type input = {0}; \
-    input.vescID = 0x92U; \
-    memcpy(input.data, payload, length); \
-    VESC_RawFrame encoded; \
-    memset(&encoded, 0xCC, sizeof(encoded)); \
-    CHECK(encode(&encoded, &input)); \
-    check_raw(&encoded, command_id, length, payload); \
+    const type input = {0}; \
     VESC_RawFrame raw = make_raw(command_id, length, payload); \
-    type output = {0}; \
-    CHECK(decode(&output, &raw)); \
-    CHECK(output.vescID == 0x92U); \
-    CHECK(memcmp(output.data, payload, length) == 0); \
+    VESC_RawFrame encoded; \
     unsigned char raw_before[sizeof(encoded)]; \
     memset(&encoded, 0xA5, sizeof(encoded)); \
     memcpy(raw_before, &encoded, sizeof(encoded)); \
@@ -203,6 +194,7 @@ static void name(void) \
     CHECK(memcmp(&encoded, raw_before, sizeof(encoded)) == 0); \
     CHECK(!encode(NULL, &input)); \
     CHECK(!encode(NULL, NULL)); \
+    type output; \
     unsigned char before[sizeof(output)]; \
     memset(&output, 0xA5, sizeof(output)); \
     memcpy(before, &output, sizeof(output)); \
@@ -222,22 +214,84 @@ static void name(void) \
     CHECK(memcmp(&output, before, sizeof(output)) == 0); \
 }
 
-DEFINE_GENERIC_TEST(test_set_config, VESC_SetConfig,
-                    VESC_convertSetConfigToRaw, VESC_convertRawToSetConfig, 103U, 2U)
-DEFINE_GENERIC_TEST(test_status13, VESC_Status_13,
-                    VESC_convertStatus13ToRaw, VESC_convertRawToStatus13, 43U, 8U)
-DEFINE_GENERIC_TEST(test_heartbeat, VESC_Heartbeat_Status,
-                    VESC_convertHeartbeatStatusToRaw, VESC_convertRawToHeartbeatStatus, 235U, 2U)
+DEFINE_FRAME_REJECTION_TEST(test_set_config_rejection, VESC_SetConfig,
+                            VESC_convertSetConfigToRaw, VESC_convertRawToSetConfig, 103U, 2U)
+DEFINE_FRAME_REJECTION_TEST(test_status13_rejection, VESC_Status_13,
+                            VESC_convertStatus13ToRaw, VESC_convertRawToStatus13, 43U, 8U)
+DEFINE_FRAME_REJECTION_TEST(test_heartbeat_rejection, VESC_Heartbeat_Status,
+                            VESC_convertHeartbeatStatusToRaw, VESC_convertRawToHeartbeatStatus, 235U, 2U)
 
-static void test_opaque_values(void)
+static void test_set_config(void)
+{
+    const uint8_t payload[2] = {0xA5U, 0x5AU};
+    const VESC_SetConfig config = {.vescID = 0x92U, .data = {0xA5U, 0x5AU}};
+    VESC_RawFrame raw = {0};
+    CHECK(VESC_convertSetConfigToRaw(&raw, &config));
+    check_raw(&raw, 103U, 2U, payload);
+    raw = make_raw(103U, 2U, payload);
+    VESC_SetConfig decoded = {0};
+    CHECK(VESC_convertRawToSetConfig(&decoded, &raw));
+    CHECK(decoded.vescID == 0x92U);
+    CHECK(memcmp(decoded.data, payload, sizeof(payload)) == 0);
+}
+
+static void test_structured_status_vectors(void)
+{
+    const uint8_t status_bytes[8] = {0xA5U, 0x5AU, 0xFEU, 1U, 15U, 255U, 0x84U, 0x63U};
+    VESC_Status_13 status = {
+        .vescID = 0x92U, .hsStatus = 0xA5U, .efuseStatus = 0x5AU,
+        .resistorTemperature = 0xFEU, .leftBatteryNumber = 1U,
+        .centerBatteryNumber = 15U, .rightBatteryNumber = 255U,
+        .controllerState = VESC_HOTSWAP_STATE_AUTO_RUNNING,
+        .leftBatteryState = VESC_HOTSWAP_BATTERY_STATE_PERMANENT_FAILURE,
+        .centerBatteryState = VESC_HOTSWAP_BATTERY_STATE_ELIGIBLE,
+        .rightBatteryState = VESC_HOTSWAP_BATTERY_STATE_CONNECTED
+    };
+    VESC_RawFrame raw = {0};
+    CHECK(VESC_convertStatus13ToRaw(&raw, &status));
+    check_raw(&raw, 43U, 8U, status_bytes);
+
+    const uint8_t heartbeat_bytes[2] = {0x71U, 0xA5U};
+    VESC_Heartbeat_Status heartbeat = {
+        .vescID = 0x92U, .flags = VESC_HEARTBEAT_FLAG_OK | VESC_HEARTBEAT_FLAG_I2C_ERR,
+        .resetReason = VESC_HEARTBEAT_RESET_SOFTWARE, .deviceStatus = 0xA5U
+    };
+    CHECK(VESC_convertHeartbeatStatusToRaw(&raw, &heartbeat));
+    check_raw(&raw, 235U, 2U, heartbeat_bytes);
+
+    /* Reject out-of-range values before writing any bytes. */
+    uint8_t before[sizeof(raw)];
+    memcpy(before, &raw, sizeof(raw));
+    uint8_t *states[] = {&status.controllerState, &status.leftBatteryState,
+                         &status.centerBatteryState, &status.rightBatteryState};
+    for (unsigned i = 0; i < sizeof(states) / sizeof(states[0]); ++i) {
+        const uint8_t state = *states[i];
+        *states[i] = 16U;
+        CHECK(!VESC_convertStatus13ToRaw(&raw, &status));
+        CHECK(memcmp(&raw, before, sizeof(raw)) == 0);
+        *states[i] = state;
+    }
+
+    heartbeat.flags = 0x20U;
+    CHECK(!VESC_convertHeartbeatStatusToRaw(&raw, &heartbeat));
+    CHECK(memcmp(&raw, before, sizeof(raw)) == 0);
+    heartbeat.flags = 0U;
+    heartbeat.resetReason = (VESC_HeartbeatResetReason)8U;
+    CHECK(!VESC_convertHeartbeatStatusToRaw(&raw, &heartbeat));
+    CHECK(memcmp(&raw, before, sizeof(raw)) == 0);
+}
+
+static void test_reserved_values_round_trip(void)
 {
     for (unsigned value = 0; value <= 255U; ++value) {
-        const uint8_t heartbeat_bytes[2] = {(uint8_t)value, 0xA5U};
+        const uint8_t heartbeat_bytes[2] = {(uint8_t)value, (uint8_t)(255U - value)};
         VESC_RawFrame raw = make_raw(235U, 2U, heartbeat_bytes);
         VESC_Heartbeat_Status heartbeat = {0};
         CHECK(VESC_convertRawToHeartbeatStatus(&heartbeat, &raw));
-        CHECK(heartbeat.data[0] == value);
-        CHECK(heartbeat.data[1] == 0xA5U);
+        CHECK(heartbeat.vescID == 0x92U);
+        CHECK(heartbeat.flags == value % 32U);
+        CHECK((unsigned)heartbeat.resetReason == value / 32U);
+        CHECK(heartbeat.deviceStatus == heartbeat_bytes[1]);
         memset(&raw, 0xCC, sizeof(raw));
         CHECK(VESC_convertHeartbeatStatusToRaw(&raw, &heartbeat));
         check_raw(&raw, 235U, 2U, heartbeat_bytes);
@@ -247,7 +301,17 @@ static void test_opaque_values(void)
         raw = make_raw(43U, 8U, status_bytes);
         VESC_Status_13 status = {0};
         CHECK(VESC_convertRawToStatus13(&status, &raw));
-        CHECK(memcmp(status.data, status_bytes, 8U) == 0);
+        CHECK(status.vescID == 0x92U);
+        CHECK(status.hsStatus == 0xFFU);
+        CHECK(status.efuseStatus == 0x80U);
+        CHECK(status.resistorTemperature == 0xFEU);
+        CHECK(status.leftBatteryNumber == 1U);
+        CHECK(status.centerBatteryNumber == 15U);
+        CHECK(status.rightBatteryNumber == 255U);
+        CHECK(status.controllerState == value % 16U);
+        CHECK(status.leftBatteryState == value / 16U);
+        CHECK(status.centerBatteryState == (255U - value) % 16U);
+        CHECK(status.rightBatteryState == (255U - value) / 16U);
         memset(&raw, 0xCC, sizeof(raw));
         CHECK(VESC_convertStatus13ToRaw(&raw, &status));
         check_raw(&raw, 43U, 8U, status_bytes);
@@ -299,9 +363,11 @@ int main(void)
     test_status9_vectors();
     test_status9_rejection();
     test_set_config();
-    test_status13();
-    test_heartbeat();
-    test_opaque_values();
+    test_set_config_rejection();
+    test_status13_rejection();
+    test_heartbeat_rejection();
+    test_structured_status_vectors();
+    test_reserved_values_round_trip();
     test_mux_regression();
     printf("%u codec checks, %u failures\n", checks, failures);
     return failures == 0U ? 0 : 1;
