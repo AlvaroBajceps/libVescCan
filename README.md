@@ -71,7 +71,7 @@ The identifier is `(command ID << 8) | device ID`. For commands, the device ID i
 
 Payload length and format depend on the command and device.
 
-### Command (simple) Frames
+### Command Frames (simple)
 
 These commands use `VESC_convertCmdToRaw()` and `VESC_convertRawToCmd()`. Scalar motor commands carry a 32-bit big-endian signed argument with scaling; SET_ORIGIN and SET_POS_SPEED_LOOP use command-specific payloads.
 
@@ -113,7 +113,7 @@ Well, this one isn't that simple..
 | B4 - B5 | Speed | ERPM | 0.1 | Cubemars |
 | B6 - B7 | Acceleration | ERPM/s² | 0.1 | Cubemars |
 
-### Command (custom) Frames
+### Command Frames (custom)
 
 These commands use dedicated converter pairs.
 
@@ -556,25 +556,8 @@ Send only valid, fresh, in-range data. Fault flags and unavailable time do not i
 
 #### **VESC_COMMAND_STATUS_13**
 
-Payload length: **8 bytes**. `VESC_Status_13` exposes the HotSwap fields below. The codec packs and unpacks the four state fields. Each field is a `uint8_t` and accepts the corresponding controller or battery enum value. Reserved four-bit values round-trip unchanged.
+Payload length: **8 bytes**. The codec packs the four `uint8_t` controller and battery state fields into B6–B7. Reserved state codes round-trip unchanged.
 
-```c
-VESC_Status_13 status = {
-    .vescID = 0x92,
-    .hsStatus = VESC_HOTSWAP_STATUS_MASK_LEFT_HS | VESC_HOTSWAP_STATUS_MASK_AUTO,
-    .leftBatteryNumber = 1,
-    .centerBatteryNumber = VESC_HOTSWAP_BATTERY_NUMBER_UNAVAILABLE,
-    .rightBatteryNumber = VESC_HOTSWAP_BATTERY_NUMBER_UNAVAILABLE,
-    .controllerState = VESC_HOTSWAP_STATE_AUTO_RUNNING,
-    .leftBatteryState = VESC_HOTSWAP_BATTERY_STATE_CONNECTED,
-    .centerBatteryState = VESC_HOTSWAP_BATTERY_STATE_UNAVAILABLE,
-    .rightBatteryState = VESC_HOTSWAP_BATTERY_STATE_UNAVAILABLE
-};
-VESC_RawFrame frame;
-bool encoded = VESC_convertStatus13ToRaw(&frame, &status);
-```
-
-Code that used `VESC_Status_13.data` needs to use the named fields or work with `VESC_RawFrame.rawData` directly. Recompile callers with the updated library.
 
 ##### **HotSwap STATUS_13**
 
@@ -626,7 +609,7 @@ Source: **0x92**. CAN ID: **0x2B92**. Sent once per second, independently of bat
       <td>Resistor Temperature, if present</td>
       <td>°C</td>
       <td>1</td>
-      <td>−40 to +125 °C; 0x80 = unavailable</td>
+      <td>−40 to +125 °C; -128°C = unavailable</td>
       <td>Hotswap</td>
     </tr>
     <tr>
@@ -672,7 +655,7 @@ Source: **0x92**. CAN ID: **0x2B92**. Sent once per second, independently of bat
   </tbody>
 </table>
 
-HS bits report applied enable outputs. Resistor/eFuse presence is captured at startup from S3/I2C1. B2 is a signed 8-bit two's-complement temperature; `0x80` means unavailable. eFuse status encoding remains TBD.
+HS bits report applied enable outputs. Resistor/eFuse presence is captured at startup from S3/I2C1. The codec exposes B2 as `int8_t resistorTemperature` in whole °C. `INT8_MIN` (`0x80` on CAN) means unavailable. eFuse status encoding remains TBD.
 
 Battery numbers identify physical packs; 0 is reserved.
 

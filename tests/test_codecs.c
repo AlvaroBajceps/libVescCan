@@ -240,7 +240,7 @@ static void test_structured_status_vectors(void)
     const uint8_t status_bytes[8] = {0xA5U, 0x5AU, 0xFEU, 1U, 15U, 255U, 0x84U, 0x63U};
     VESC_Status_13 status = {
         .vescID = 0x92U, .hsStatus = 0xA5U, .efuseStatus = 0x5AU,
-        .resistorTemperature = 0xFEU, .leftBatteryNumber = 1U,
+        .resistorTemperature = -2, .leftBatteryNumber = 1U,
         .centerBatteryNumber = 15U, .rightBatteryNumber = 255U,
         .controllerState = VESC_HOTSWAP_STATE_AUTO_RUNNING,
         .leftBatteryState = VESC_HOTSWAP_BATTERY_STATE_PERMANENT_FAILURE,
@@ -296,7 +296,8 @@ static void test_reserved_values_round_trip(void)
         CHECK(VESC_convertHeartbeatStatusToRaw(&raw, &heartbeat));
         check_raw(&raw, 235U, 2U, heartbeat_bytes);
 
-        const uint8_t status_bytes[8] = {0xFFU, 0x80U, 0xFEU, 1U, 15U, 255U,
+        const uint8_t status_bytes[8] = {0xFFU, 0x80U, (uint8_t)(value + 128U),
+                                         1U, 15U, 255U,
                                          (uint8_t)value, (uint8_t)(255U - value)};
         raw = make_raw(43U, 8U, status_bytes);
         VESC_Status_13 status = {0};
@@ -304,7 +305,7 @@ static void test_reserved_values_round_trip(void)
         CHECK(status.vescID == 0x92U);
         CHECK(status.hsStatus == 0xFFU);
         CHECK(status.efuseStatus == 0x80U);
-        CHECK(status.resistorTemperature == 0xFEU);
+        CHECK(status.resistorTemperature == (int)value - 128);
         CHECK(status.leftBatteryNumber == 1U);
         CHECK(status.centerBatteryNumber == 15U);
         CHECK(status.rightBatteryNumber == 255U);

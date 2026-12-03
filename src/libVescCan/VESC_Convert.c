@@ -237,7 +237,7 @@ bool VESC_convertStatus13ToRaw(VESC_RawFrame* out, const VESC_Status_13* in)
 	frame.can_dlc = VESC_CAN_STATUS_13_DLEN;
 	frame.rawData[VESC_HOTSWAP_STATUS_13_HS_BYTE] = in->hsStatus;
 	frame.rawData[VESC_HOTSWAP_STATUS_13_EFUSE_BYTE] = in->efuseStatus;
-	frame.rawData[VESC_HOTSWAP_STATUS_13_RESISTOR_TEMP_BYTE] = in->resistorTemperature;
+	frame.rawData[VESC_HOTSWAP_STATUS_13_RESISTOR_TEMP_BYTE] = (uint8_t)in->resistorTemperature;
 	frame.rawData[VESC_HOTSWAP_STATUS_13_LEFT_NUMBER_BYTE] = in->leftBatteryNumber;
 	frame.rawData[VESC_HOTSWAP_STATUS_13_CENTER_NUMBER_BYTE] = in->centerBatteryNumber;
 	frame.rawData[VESC_HOTSWAP_STATUS_13_RIGHT_NUMBER_BYTE] = in->rightBatteryNumber;
@@ -555,7 +555,9 @@ bool VESC_convertRawToStatus13(VESC_Status_13* out, const VESC_RawFrame* in)
 	status.vescID = in->vescID;
 	status.hsStatus = in->rawData[VESC_HOTSWAP_STATUS_13_HS_BYTE];
 	status.efuseStatus = in->rawData[VESC_HOTSWAP_STATUS_13_EFUSE_BYTE];
-	status.resistorTemperature = in->rawData[VESC_HOTSWAP_STATUS_13_RESISTOR_TEMP_BYTE];
+	const uint8_t temperature = in->rawData[VESC_HOTSWAP_STATUS_13_RESISTOR_TEMP_BYTE];
+	status.resistorTemperature = (int8_t)(temperature <= INT8_MAX ?
+		(int)temperature : (int)temperature - 256);
 	status.leftBatteryNumber = in->rawData[VESC_HOTSWAP_STATUS_13_LEFT_NUMBER_BYTE];
 	status.centerBatteryNumber = in->rawData[VESC_HOTSWAP_STATUS_13_CENTER_NUMBER_BYTE];
 	status.rightBatteryNumber = in->rawData[VESC_HOTSWAP_STATUS_13_RIGHT_NUMBER_BYTE];
