@@ -624,9 +624,9 @@ Source: **0x92**. CAN ID: **0x2B92**. Sent once per second, independently of bat
     <tr>
       <td>B2</td>
       <td>Resistor Temperature, if present</td>
-      <td>TBD</td>
-      <td>TBD</td>
-      <td>TBD</td>
+      <td>°C</td>
+      <td>1</td>
+      <td>−40 to +125 °C; 0x80 = unavailable</td>
       <td>Hotswap</td>
     </tr>
     <tr>
@@ -672,7 +672,7 @@ Source: **0x92**. CAN ID: **0x2B92**. Sent once per second, independently of bat
   </tbody>
 </table>
 
-HS bits report applied enable outputs. Resistor/eFuse presence is captured at startup from S3/I2C1. eFuse status and resistor-temperature encodings remain TBD.
+HS bits report applied enable outputs. Resistor/eFuse presence is captured at startup from S3/I2C1. B2 is a signed 8-bit two's-complement temperature; `0x80` means unavailable. eFuse status encoding remains TBD.
 
 Battery numbers identify physical packs; 0 is reserved.
 
