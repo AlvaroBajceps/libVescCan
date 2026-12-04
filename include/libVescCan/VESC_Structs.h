@@ -237,7 +237,7 @@ typedef struct _VESC_Status_13
     VESC_Id_t vescID;
     uint8_t hsStatus;             /* B0, VESC_HOTSWAP_STATUS_MASK_* flags. */
     uint8_t efuseStatus;          /* B1, raw device value. */
-    int8_t resistorTemperature;   /* B2, whole degrees Celsius. INT8_MIN means unavailable. */
+    float resistorTemperature;    /* Celsius. B2 carries whole degrees or 0x80 for NaN. */
     uint8_t leftBatteryNumber;
     uint8_t centerBatteryNumber;
     uint8_t rightBatteryNumber;

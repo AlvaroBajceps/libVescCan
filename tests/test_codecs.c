@@ -240,7 +240,7 @@ static void test_structured_status_vectors(void)
     const uint8_t status_bytes[8] = {0xA5U, 0x5AU, 0xFEU, 1U, 15U, 255U, 0x84U, 0x63U};
     VESC_Status_13 status = {
         .vescID = 0x92U, .hsStatus = 0xA5U, .efuseStatus = 0x5AU,
-        .resistorTemperature = -2, .leftBatteryNumber = 1U,
+        .resistorTemperature = -2.0f, .leftBatteryNumber = 1U,
         .centerBatteryNumber = 15U, .rightBatteryNumber = 255U,
         .controllerState = VESC_HOTSWAP_STATE_AUTO_RUNNING,
         .leftBatteryState = VESC_HOTSWAP_BATTERY_STATE_PERMANENT_FAILURE,
@@ -281,6 +281,30 @@ static void test_structured_status_vectors(void)
     CHECK(memcmp(&raw, before, sizeof(raw)) == 0);
 }
 
+static void test_status13_temperature(void)
+{
+    const struct { float input; uint8_t byte; } vectors[] = {
+        {NAN, 0x80U}, {-128.0f, 0x80U}, {-127.99f, 0x81U},
+        {-12.8f, 0xF4U}, {-0.9f, 0x00U}, {25.9f, 0x19U}
+    };
+    VESC_Status_13 status = {0};
+    VESC_RawFrame raw = {0};
+    for (unsigned i = 0; i < sizeof(vectors) / sizeof(vectors[0]); ++i) {
+        status.resistorTemperature = vectors[i].input;
+        CHECK(VESC_convertStatus13ToRaw(&raw, &status));
+        CHECK(raw.rawData[2] == vectors[i].byte);
+    }
+
+    const float invalid[] = {-128.01f, 127.01f, -INFINITY, INFINITY};
+    uint8_t before[sizeof(raw)];
+    memcpy(before, &raw, sizeof(raw));
+    for (unsigned i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+        status.resistorTemperature = invalid[i];
+        CHECK(!VESC_convertStatus13ToRaw(&raw, &status));
+        CHECK(memcmp(&raw, before, sizeof(raw)) == 0);
+    }
+}
+
 static void test_reserved_values_round_trip(void)
 {
     for (unsigned value = 0; value <= 255U; ++value) {
@@ -305,7 +329,10 @@ static void test_reserved_values_round_trip(void)
         CHECK(status.vescID == 0x92U);
         CHECK(status.hsStatus == 0xFFU);
         CHECK(status.efuseStatus == 0x80U);
-        CHECK(status.resistorTemperature == (int)value - 128);
+        if (status_bytes[2] == 0x80U)
+            CHECK(isnan(status.resistorTemperature));
+        else
+            CHECK(status.resistorTemperature == (float)((int)value - 128));
         CHECK(status.leftBatteryNumber == 1U);
         CHECK(status.centerBatteryNumber == 15U);
         CHECK(status.rightBatteryNumber == 255U);
@@ -368,6 +395,7 @@ int main(void)
     test_status13_rejection();
     test_heartbeat_rejection();
     test_structured_status_vectors();
+    test_status13_temperature();
     test_reserved_values_round_trip();
     test_mux_regression();
     printf("%u codec checks, %u failures\n", checks, failures);

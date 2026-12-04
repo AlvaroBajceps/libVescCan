@@ -66,7 +66,9 @@ bool VESC_convertStatus12ToRaw(VESC_RawFrame* out, const VESC_Status_12* in);
 /* Copies both device-specific bytes without interpretation. */
 bool VESC_convertSetConfigToRaw(VESC_RawFrame* out, const VESC_SetConfig* in);
 
-/* State fields take values 0..15, including reserved values. */
+/* State fields take values 0..15, including reserved values.
+ * Resistor temperature truncates toward zero. NaN and -128 encode as 0x80.
+ * Other inputs must be in (-128, 127] degrees Celsius. */
 bool VESC_convertStatus13ToRaw(VESC_RawFrame* out, const VESC_Status_13* in);
 
 /* Flags take values 0..31 and resetReason 0..7, including reserved reset codes.
@@ -111,6 +113,7 @@ bool VESC_convertRawToStatus12(VESC_Status_12* out, const VESC_RawFrame* in);
 /* Reject NULL, a different command, or a nonmatching DLC without changing out. */
 bool VESC_convertRawToSetConfig(VESC_SetConfig* out, const VESC_RawFrame* in);
 
+/* B2 = 0x80 decodes to NaN in resistorTemperature. */
 bool VESC_convertRawToStatus13(VESC_Status_13* out, const VESC_RawFrame* in);
 
 bool VESC_convertRawToHeartbeatStatus(VESC_Heartbeat_Status* out, const VESC_RawFrame* in);

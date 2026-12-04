@@ -609,7 +609,7 @@ Source: **0x92**. CAN ID: **0x2B92**. Sent once per second, independently of bat
       <td>Resistor Temperature, if present</td>
       <td>°C</td>
       <td>1</td>
-      <td>−40 to +125 °C; -128°C = unavailable</td>
+      <td>−40 to +125 °C sensor range. B2 = 0x80 means unavailable.</td>
       <td>Hotswap</td>
     </tr>
     <tr>
@@ -655,7 +655,9 @@ Source: **0x92**. CAN ID: **0x2B92**. Sent once per second, independently of bat
   </tbody>
 </table>
 
-HS bits report applied enable outputs. Resistor/eFuse presence is captured at startup from S3/I2C1. The codec exposes B2 as `int8_t resistorTemperature` in whole °C. `INT8_MIN` (`0x80` on CAN) means unavailable. eFuse status encoding remains TBD.
+HS bits report applied enable outputs. Resistor/eFuse presence is captured at startup from S3/I2C1. eFuse status encoding remains TBD.
+
+`VESC_Status_13.resistorTemperature` is a `float` in °C. The encoder accepts `NAN` or `-128.0f` for an unavailable reading and writes `0x80` to B2. The decoder returns `NAN` for that byte. Use `isnan(status.resistorTemperature)` to check availability. Other bytes decode to whole degrees from −127 to +127 °C. Fractional inputs truncate toward zero, and the encoder rejects infinities and values outside [−128, +127].
 
 Battery numbers identify physical packs; 0 is reserved.
 
