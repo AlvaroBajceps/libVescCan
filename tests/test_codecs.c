@@ -52,7 +52,7 @@ static void check_raw(const VESC_RawFrame *frame, unsigned command,
 static void test_status9_vectors(void)
 {
     const VESC_Status_9 input = {
-        .vescID = 0x92U, .voltage = 23.64f, .current = -1.25f,
+        .vescID = 0x92U, .voltage = 23.64f, .current = -5.0f,
         .temperature = -12.8f, .charge = 67.9f,
         .minutesToTarget = 255U, .batteryStatus = 0xFFU, .safetyStatus = 0xA5U
     };
@@ -68,7 +68,7 @@ static void test_status9_vectors(void)
     CHECK(VESC_convertRawToStatus9(&decoded, &literal));
     CHECK(decoded.vescID == 0x92U);
     check_near(decoded.voltage, 23.6f);
-    check_near(decoded.current, -1.25f);
+    check_near(decoded.current, -5.0f);
     check_near(decoded.temperature, -12.0f);
     check_near(decoded.charge, 67.0f);
     CHECK(decoded.minutesToTarget == 255U);
@@ -79,18 +79,18 @@ static void test_status9_vectors(void)
         VESC_Status_9 input;
         uint8_t bytes[8];
     } vectors[] = {
-        {{.vescID = 0x92U, .voltage = 25.5f, .current = 32.767f,
+        {{.vescID = 0x92U, .voltage = 25.5f, .current = 131.068f,
           .temperature = 127.0f, .charge = 100.0f, .minutesToTarget = 254U,
           .batteryStatus = 0xFFU, .safetyStatus = 0xFFU},
          {255U, 100U, 0x7FU, 0xFFU, 0x7FU, 254U, 0xFFU, 0xFFU}},
-        {{.vescID = 0x92U, .voltage = 0.0f, .current = -32.768f,
+        {{.vescID = 0x92U, .voltage = 0.0f, .current = -131.072f,
           .temperature = -128.0f, .charge = 0.0f},
          {0U, 0U, 0x80U, 0U, 0x80U, 0U, 0U, 0U}},
-        {{.vescID = 0x92U, .voltage = 12.25f, .current = 0.0005f,
+        {{.vescID = 0x92U, .voltage = 12.25f, .current = 0.002f,
           .temperature = 0.99f, .charge = 50.9f, .minutesToTarget = 253U,
           .batteryStatus = 0x81U, .safetyStatus = 0x7EU},
          {123U, 50U, 0U, 1U, 0U, 253U, 0x81U, 0x7EU}},
-        {{.vescID = 0x92U, .current = -0.0005f, .temperature = -0.99f},
+        {{.vescID = 0x92U, .current = -0.002f, .temperature = -0.99f},
          {0U, 0U, 0xFFU, 0xFFU, 0U, 0U, 0U, 0U}}
     };
     for (unsigned i = 0; i < sizeof(vectors) / sizeof(vectors[0]); ++i) {
@@ -103,12 +103,12 @@ static void test_status9_vectors(void)
     const uint8_t upper[8] = {255U, 100U, 0x7FU, 0xFFU, 0x7FU, 254U, 0xFFU, 0xFFU};
     VESC_RawFrame raw = make_raw(31U, 8U, lower);
     CHECK(VESC_convertRawToStatus9(&decoded, &raw));
-    check_near(decoded.current, -32.768f);
+    check_near(decoded.current, -131.072f);
     check_near(decoded.temperature, -128.0f);
     raw = make_raw(31U, 8U, upper);
     CHECK(VESC_convertRawToStatus9(&decoded, &raw));
     check_near(decoded.voltage, 25.5f);
-    check_near(decoded.current, 32.767f);
+    check_near(decoded.current, 131.068f);
     check_near(decoded.temperature, 127.0f);
     check_near(decoded.charge, 100.0f);
 }
@@ -131,7 +131,7 @@ static void test_status9_rejection(void)
     };
     const float invalid[4][5] = {
         {-0.01f, 25.51f, NAN, INFINITY, -INFINITY},
-        {-32.769f, 32.768f, NAN, INFINITY, -INFINITY},
+        {-131.076f, 131.072f, NAN, INFINITY, -INFINITY},
         {-128.01f, 127.01f, NAN, INFINITY, -INFINITY},
         {-0.01f, 100.01f, NAN, INFINITY, -INFINITY}
     };

@@ -176,8 +176,10 @@ bool VESC_convertStatus9ToRaw(VESC_RawFrame* out, const VESC_Status_9* in)
 	if (out == NULL || in == NULL)
 		return false;
 
+	const float minCurrent = INT16_MIN / (float)VESC_SCALE_STATUS_9_CURRENT;
+	const float maxCurrent = INT16_MAX / (float)VESC_SCALE_STATUS_9_CURRENT;
 	if (!isfinite(in->voltage) || in->voltage < 0.0f || in->voltage > 25.5f ||
-		!isfinite(in->current) || in->current < -32.768f || in->current > 32.767f ||
+		!isfinite(in->current) || in->current < minCurrent || in->current > maxCurrent ||
 		!isfinite(in->temperature) || in->temperature < -128.0f || in->temperature > 127.0f ||
 		!isfinite(in->charge) || in->charge < 0.0f || in->charge > 100.0f)
 		return false;

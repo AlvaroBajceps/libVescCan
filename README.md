@@ -401,8 +401,8 @@ Payload: **8 bytes**. Slot IDs (CAN IDs): left **0x90 (0x1F90)**, center **0x91 
       <td>B2–B3</td>
       <td>Current (+ charging, − discharging)</td>
       <td>A</td>
-      <td>1000</td>
-      <td>−32.768 to +32.767 A</td>
+      <td>250</td>
+      <td>−131.072 to +131.068 A</td>
       <td>Hotswap</td>
     </tr>
     <tr>
@@ -477,7 +477,7 @@ Payload: **8 bytes**. Slot IDs (CAN IDs): left **0x90 (0x1F90)**, center **0x91 
   </tbody>
 </table>
 
-Current: signed 16-bit big-endian. Temperature: signed 8-bit. Round voltage to 0.1 V and current to 1 mA; truncate temperature and SOC. Reject non-finite or out-of-range inputs.
+Current uses signed 16-bit big-endian encoding at 4 mA per count. The STATUS_9 codec takes and returns actual amperes. Round voltage to 0.1 V and current to 4 mA. Temperature is signed 8-bit, and the encoder truncates temperature and SOC. The encoder rejects non-finite and out-of-range inputs.
 
 B5 reports time to empty when DSG is set (including rest), otherwise time to full. Gauge `0xFFFF` maps to 255; finite estimates ≥254 minutes map to 254.
 

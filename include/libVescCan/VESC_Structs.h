@@ -183,7 +183,7 @@ typedef struct _VESC_Status_9
 {
     VESC_Id_t vescID;
     float voltage;       /* V, 0..25.5, nearest 0.1 V on wire. */
-    float current;       /* A, -32.768..32.767; positive means charging. */
+    float current;       /* A, -131.072 to +131.068. Positive means charging. */
     float temperature;   /* Celsius, -128..127, truncated to whole degrees. */
 	float charge;        /* SOC percent, 0..100. */
 	uint8_t minutesToTarget; /* 0..253; 254 = >=254 min; 255 = unavailable. */
