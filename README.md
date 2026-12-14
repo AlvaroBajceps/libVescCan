@@ -71,7 +71,7 @@ The identifier is `(command ID << 8) | device ID`. For commands, the device ID i
 
 Payload length and format depend on the command and device.
 
-### Command (simple) Frames
+### Command Frames (simple)
 
 These commands use `VESC_convertCmdToRaw()` and `VESC_convertRawToCmd()`. Scalar motor commands carry a 32-bit big-endian signed argument with scaling; SET_ORIGIN and SET_POS_SPEED_LOOP use command-specific payloads.
 
@@ -113,7 +113,7 @@ Well, this one isn't that simple..
 | B4 - B5 | Speed | ERPM | 0.1 | Cubemars |
 | B6 - B7 | Acceleration | ERPM/s² | 0.1 | Cubemars |
 
-### Command (custom) Frames
+### Command Frames (custom)
 
 These commands use dedicated converter pairs.
 
@@ -306,7 +306,7 @@ There are 13 numbered status messages, plus MUX_STATUS and HEARTBEAT_STATUS:
 | VESC_COMMAND_STATUS_10 | 32 | MCU States | ROS (ros-core) |
 | VESC_COMMAND_STATUS_11 | 41 | Cubemars status | Cubemars |
 | VESC_COMMAND_STATUS_12 | 42 | Orientation quaternion (W, X, Y, Z) | IMU |
-| VESC_COMMAND_STATUS_13 | 43 | Eight device-specific status bytes | [HotSwap profile](#hotswap-status_13) |
+| VESC_COMMAND_STATUS_13 | 43 | HotSwap board and battery states, 8 bytes | [HotSwap profile](#hotswap-status_13) |
 | VESC_COMMAND_MUX_STATUS | 35 | Settings.State, Settings.Mode, VtxConfig.Power, VtxConfig.Band, VtxConfig.Channel, Camera Select, Temp VTX, Temp Board | Analog MUX |
 | VESC_COMMAND_HEARTBEAT_STATUS | 235 | Shared health/reset header and one device-specific byte | [Profiles](#vesc_command_heartbeat_status) |
 
@@ -401,8 +401,8 @@ Payload: **8 bytes**. Slot IDs (CAN IDs): left **0x90 (0x1F90)**, center **0x91 
       <td>B2–B3</td>
       <td>Current (+ charging, − discharging)</td>
       <td>A</td>
-      <td>1000</td>
-      <td>−32.768 to +32.767 A</td>
+      <td>250</td>
+      <td>−131.072 to +131.068 A</td>
       <td>Hotswap</td>
     </tr>
     <tr>
@@ -477,7 +477,7 @@ Payload: **8 bytes**. Slot IDs (CAN IDs): left **0x90 (0x1F90)**, center **0x91 
   </tbody>
 </table>
 
-Current: signed 16-bit big-endian. Temperature: signed 8-bit. Round voltage to 0.1 V and current to 1 mA; truncate temperature and SOC. Reject non-finite or out-of-range inputs.
+Current uses signed 16-bit big-endian encoding at 4 mA per count. The STATUS_9 codec takes and returns actual amperes. Round voltage to 0.1 V and current to 4 mA. Temperature is signed 8-bit, and the encoder truncates temperature and SOC. The encoder rejects non-finite and out-of-range inputs.
 
 B5 reports time to empty when DSG is set (including rest), otherwise time to full. Gauge `0xFFFF` maps to 255; finite estimates ≥254 minutes map to 254.
 
@@ -556,7 +556,8 @@ Send only valid, fresh, in-range data. Fault flags and unavailable time do not i
 
 #### **VESC_COMMAND_STATUS_13**
 
-Device-specific status. Payload length: **8 bytes**.
+Payload length: **8 bytes**. The codec packs the four `uint8_t` controller and battery state fields into B6–B7. Reserved state codes round-trip unchanged.
+
 
 ##### **HotSwap STATUS_13**
 
@@ -606,9 +607,9 @@ Source: **0x92**. CAN ID: **0x2B92**. Sent once per second, independently of bat
     <tr>
       <td>B2</td>
       <td>Resistor Temperature, if present</td>
-      <td>TBD</td>
-      <td>TBD</td>
-      <td>TBD</td>
+      <td>°C</td>
+      <td>1</td>
+      <td>−40 to +125 °C sensor range. B2 = 0x80 means unavailable.</td>
       <td>Hotswap</td>
     </tr>
     <tr>
@@ -654,7 +655,9 @@ Source: **0x92**. CAN ID: **0x2B92**. Sent once per second, independently of bat
   </tbody>
 </table>
 
-HS bits report applied enable outputs. Resistor/eFuse presence is captured at startup from S3/I2C1. eFuse status and resistor-temperature encodings remain TBD.
+HS bits report applied enable outputs. Resistor/eFuse presence is captured at startup from S3/I2C1. eFuse status encoding remains TBD.
+
+`VESC_Status_13.resistorTemperature` is a `float` in °C. The encoder accepts `NAN` or `-128.0f` for an unavailable reading and writes `0x80` to B2. The decoder returns `NAN` for that byte. Use `isnan(status.resistorTemperature)` to check availability. Other bytes decode to whole degrees from −127 to +127 °C. Fractional inputs truncate toward zero, and the encoder rejects infinities and values outside [−128, +127].
 
 Battery numbers identify physical packs; 0 is reserved.
 
@@ -687,7 +690,8 @@ State bit-map:
 | 5 | WAITING_FOR_VOLTAGE |
 | 6 | CONNECTED |
 | 7 | FAULTED |
-| 8–15 | Reserved |
+| 8 | PERMANENT_FAILURE |
+| 9–15 | Reserved |
 
 States describe controller assessment; B0 reports HS outputs. ELIGIBLE means qualified, fresh and fault-free; current/voltage admission checks still apply.
 
@@ -742,6 +746,21 @@ Command **35 / 0x23**, DLC **7**. Its Settings and VTX Config bytes retain the A
 #### **VESC_COMMAND_HEARTBEAT_STATUS**
 
 Payload length: **2 bytes**. B0 contains common status; B1 is device-specific.
+
+`VESC_Heartbeat_Status` exposes the combined `flags` mask, a `VESC_HeartbeatResetReason` and the device-specific `uint8_t deviceStatus`. The codec combines the first two fields into B0. Reserved reset codes round-trip unchanged.
+
+```c
+VESC_Heartbeat_Status heartbeat = {
+    .vescID = 0x92,
+    .flags = VESC_HEARTBEAT_FLAG_OK | VESC_HEARTBEAT_FLAG_I2C_ERR,
+    .resetReason = VESC_HEARTBEAT_RESET_SOFTWARE,
+    .deviceStatus = VESC_HOTSWAP_STATUS_MASK_LEFT_HS
+};
+VESC_RawFrame frame;
+bool encoded = VESC_convertHeartbeatStatusToRaw(&frame, &heartbeat);
+```
+
+Code that used `VESC_Heartbeat_Status.data` needs to use the named fields or work with `VESC_RawFrame.rawData` directly. Recompile callers with the updated library.
 
 | B0 bits | Meaning |
 |---|---|

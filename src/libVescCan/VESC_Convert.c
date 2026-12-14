@@ -176,8 +176,10 @@ bool VESC_convertStatus9ToRaw(VESC_RawFrame* out, const VESC_Status_9* in)
 	if (out == NULL || in == NULL)
 		return false;
 
+	const float minCurrent = INT16_MIN / (float)VESC_SCALE_STATUS_9_CURRENT;
+	const float maxCurrent = INT16_MAX / (float)VESC_SCALE_STATUS_9_CURRENT;
 	if (!isfinite(in->voltage) || in->voltage < 0.0f || in->voltage > 25.5f ||
-		!isfinite(in->current) || in->current < -32.768f || in->current > 32.767f ||
+		!isfinite(in->current) || in->current < minCurrent || in->current > maxCurrent ||
 		!isfinite(in->temperature) || in->temperature < -128.0f || in->temperature > 127.0f ||
 		!isfinite(in->charge) || in->charge < 0.0f || in->charge > 100.0f)
 		return false;
@@ -223,7 +225,15 @@ bool VESC_convertSetConfigToRaw(VESC_RawFrame* out, const VESC_SetConfig* in)
 
 bool VESC_convertStatus13ToRaw(VESC_RawFrame* out, const VESC_Status_13* in)
 {
-	if (out == NULL || in == NULL)
+	if (out == NULL || in == NULL ||
+		in->controllerState > VESC_HOTSWAP_STATE_VALUE_MASK ||
+		in->leftBatteryState > VESC_HOTSWAP_STATE_VALUE_MASK ||
+		in->centerBatteryState > VESC_HOTSWAP_STATE_VALUE_MASK ||
+		in->rightBatteryState > VESC_HOTSWAP_STATE_VALUE_MASK)
+		return false;
+
+	const float temperature = isnan(in->resistorTemperature) ? INT8_MIN : in->resistorTemperature;
+	if (temperature < INT8_MIN || temperature > INT8_MAX)
 		return false;
 
 	VESC_RawFrame frame = {0};
@@ -231,14 +241,26 @@ bool VESC_convertStatus13ToRaw(VESC_RawFrame* out, const VESC_Status_13* in)
 	frame.command = VESC_COMMAND_STATUS_13;
 	frame._reserved = VESC_CAN_EXTID_FLAG;
 	frame.can_dlc = VESC_CAN_STATUS_13_DLEN;
-	memcpy(frame.rawData, in->data, sizeof(in->data));
+	frame.rawData[VESC_HOTSWAP_STATUS_13_HS_BYTE] = in->hsStatus;
+	frame.rawData[VESC_HOTSWAP_STATUS_13_EFUSE_BYTE] = in->efuseStatus;
+	frame.rawData[VESC_HOTSWAP_STATUS_13_RESISTOR_TEMP_BYTE] = (uint8_t)(int8_t)temperature;
+	frame.rawData[VESC_HOTSWAP_STATUS_13_LEFT_NUMBER_BYTE] = in->leftBatteryNumber;
+	frame.rawData[VESC_HOTSWAP_STATUS_13_CENTER_NUMBER_BYTE] = in->centerBatteryNumber;
+	frame.rawData[VESC_HOTSWAP_STATUS_13_RIGHT_NUMBER_BYTE] = in->rightBatteryNumber;
+	frame.rawData[VESC_HOTSWAP_CONTROLLER_STATE_BYTE] = (uint8_t)(
+		(in->controllerState << VESC_HOTSWAP_CONTROLLER_STATE_SHIFT) |
+		(in->leftBatteryState << VESC_HOTSWAP_LEFT_STATE_SHIFT));
+	frame.rawData[VESC_HOTSWAP_CENTER_STATE_BYTE] = (uint8_t)(
+		(in->centerBatteryState << VESC_HOTSWAP_CENTER_STATE_SHIFT) |
+		(in->rightBatteryState << VESC_HOTSWAP_RIGHT_STATE_SHIFT));
 	*out = frame;
 	return true;
 }
 
 bool VESC_convertHeartbeatStatusToRaw(VESC_RawFrame* out, const VESC_Heartbeat_Status* in)
 {
-	if (out == NULL || in == NULL)
+	if (out == NULL || in == NULL || in->flags > VESC_HEARTBEAT_FLAGS_MASK ||
+		(uint32_t)in->resetReason > VESC_HEARTBEAT_RESET_RESERVED_7)
 		return false;
 
 	VESC_RawFrame frame = {0};
@@ -246,7 +268,9 @@ bool VESC_convertHeartbeatStatusToRaw(VESC_RawFrame* out, const VESC_Heartbeat_S
 	frame.command = VESC_COMMAND_HEARTBEAT_STATUS;
 	frame._reserved = VESC_CAN_EXTID_FLAG;
 	frame.can_dlc = VESC_CAN_HEARTBEAT_STATUS_DLEN;
-	memcpy(frame.rawData, in->data, sizeof(in->data));
+	frame.rawData[VESC_HEARTBEAT_HEADER_BYTE] = (uint8_t)(
+		in->flags | ((uint32_t)in->resetReason << VESC_HEARTBEAT_RESET_REASON_SHIFT));
+	frame.rawData[VESC_HEARTBEAT_DEVICE_BYTE] = in->deviceStatus;
 	*out = frame;
 	return true;
 }
@@ -535,7 +559,22 @@ bool VESC_convertRawToStatus13(VESC_Status_13* out, const VESC_RawFrame* in)
 
 	VESC_Status_13 status = {0};
 	status.vescID = in->vescID;
-	memcpy(status.data, in->rawData, sizeof(status.data));
+	status.hsStatus = in->rawData[VESC_HOTSWAP_STATUS_13_HS_BYTE];
+	status.efuseStatus = in->rawData[VESC_HOTSWAP_STATUS_13_EFUSE_BYTE];
+	const uint8_t temperature = in->rawData[VESC_HOTSWAP_STATUS_13_RESISTOR_TEMP_BYTE];
+	const int degreesC = temperature <= INT8_MAX ? (int)temperature : (int)temperature - 256;
+	status.resistorTemperature = degreesC == INT8_MIN ? NAN : (float)degreesC;
+	status.leftBatteryNumber = in->rawData[VESC_HOTSWAP_STATUS_13_LEFT_NUMBER_BYTE];
+	status.centerBatteryNumber = in->rawData[VESC_HOTSWAP_STATUS_13_CENTER_NUMBER_BYTE];
+	status.rightBatteryNumber = in->rawData[VESC_HOTSWAP_STATUS_13_RIGHT_NUMBER_BYTE];
+	status.controllerState = (in->rawData[VESC_HOTSWAP_CONTROLLER_STATE_BYTE] &
+		VESC_HOTSWAP_CONTROLLER_STATE_MASK) >> VESC_HOTSWAP_CONTROLLER_STATE_SHIFT;
+	status.leftBatteryState = (in->rawData[VESC_HOTSWAP_LEFT_STATE_BYTE] &
+		VESC_HOTSWAP_LEFT_STATE_MASK) >> VESC_HOTSWAP_LEFT_STATE_SHIFT;
+	status.centerBatteryState = (in->rawData[VESC_HOTSWAP_CENTER_STATE_BYTE] &
+		VESC_HOTSWAP_CENTER_STATE_MASK) >> VESC_HOTSWAP_CENTER_STATE_SHIFT;
+	status.rightBatteryState = (in->rawData[VESC_HOTSWAP_RIGHT_STATE_BYTE] &
+		VESC_HOTSWAP_RIGHT_STATE_MASK) >> VESC_HOTSWAP_RIGHT_STATE_SHIFT;
 	*out = status;
 	return true;
 }
@@ -548,7 +587,11 @@ bool VESC_convertRawToHeartbeatStatus(VESC_Heartbeat_Status* out, const VESC_Raw
 
 	VESC_Heartbeat_Status heartbeat = {0};
 	heartbeat.vescID = in->vescID;
-	memcpy(heartbeat.data, in->rawData, sizeof(heartbeat.data));
+	const uint8_t header = in->rawData[VESC_HEARTBEAT_HEADER_BYTE];
+	heartbeat.flags = header & VESC_HEARTBEAT_FLAGS_MASK;
+	heartbeat.resetReason = (VESC_HeartbeatResetReason)(
+		(header & VESC_HEARTBEAT_RESET_REASON_MASK) >> VESC_HEARTBEAT_RESET_REASON_SHIFT);
+	heartbeat.deviceStatus = in->rawData[VESC_HEARTBEAT_DEVICE_BYTE];
 	*out = heartbeat;
 	return true;
 }
