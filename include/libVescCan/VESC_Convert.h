@@ -49,7 +49,7 @@ bool VESC_convertStatus7ToRaw(VESC_RawFrame* out, const VESC_Status_7* in);
 bool VESC_convertStatus8ToRaw(VESC_RawFrame* out, const VESC_Status_8* in);
 
 /* STATUS_9 rejects non-finite or out-of-range source measurements.
- * Voltage rounds to 0.1 V and current to 1 mA (halves away from zero).
+ * Voltage rounds to 0.1 V and current to 4 mA (halves away from zero).
  * Temperature and charge truncate to whole units. Rejection leaves out unchanged. */
 bool VESC_convertStatus9ToRaw(VESC_RawFrame* out, const VESC_Status_9* in);
 
